@@ -1,0 +1,4 @@
+Arquivos de terceiros usados na leitura do QR pela câmera (iPhone/Safari não tem leitor nativo):
+- barcode-detector-ponyfill.js  -> npm "barcode-detector" 3.2.6 (dist/iife/ponyfill.js), licença MIT
+- zxing_reader.wasm             -> npm "zxing-wasm" 3.1.9 (dist/reader/zxing_reader.wasm), ZXing-C++, licença Apache-2.0
+Servidos desta mesma pasta (nada é baixado de outro site em tempo de uso).
