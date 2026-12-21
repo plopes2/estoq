@@ -610,7 +610,7 @@
       <h2>Classificação das tintas</h2>
       <p class="hint">Define qual racional de MRP cada tinta segue. Lead time é fixo em 5 dias pra todas.</p>
       <table>
-        <thead><tr><th>Tinta</th><th class="num">Cód. SAP</th><th>Racional</th><th class="num">Peso por unidade (kg)</th><th class="num">Limite cromia (kg)</th></tr></thead>
+        <thead><tr><th>Tinta</th><th class="num">Cód. SAP</th><th>Racional</th><th class="num">Peso por unidade (kg)</th><th class="num">Limite cromia (kg)</th><th class="num">Pedido padrão IBC (kg)</th></tr></thead>
         <tbody id="classificacao-body"></tbody>
       </table>
     </div>
@@ -715,9 +715,9 @@ const CUSTO_SUBIDA_KG = 60;
 const PEDIDO_CROMIA_KG = 480;
 const MULTIPLO_PEDIDO_KG = 20; // pedidos sempre em múltiplos de 20kg (1 balde)
 const PEDIDO_MINIMO_KG = 120; // pedido mínimo
-// IBC: o pedido é feito em IBC inteiro (Branco 01 HG = 1540kg, demais = 1000kg); o MRP mostra a necessidade real, mas o botão cria o IBC padrão.
-// (peso_por_unidade no banco é 20kg porque o estoque é contado em baldes, por isso o padrão fica aqui)
-function qtdPadraoIBC(t){ return /^BRANCO 01\b/i.test(t.nome) ? 1540 : 1000; }
+// IBC: o pedido é feito em IBC inteiro; a quantidade de 1 IBC vem do cadastro (coluna tintas.qtd_pedido_kg, editável na aba Classe).
+// O MRP mostra a necessidade real, mas o botão cria o IBC padrão. Sem valor cadastrado, assume 1000kg.
+function qtdPadraoIBC(t){ return t.qtdPedidoKg > 0 ? t.qtdPedidoKg : 1000; }
 function qtdCriarPedido(t, necessidade){
   if (t.tipo !== 'ibc') return arredondaPedido(necessidade);
   const ibc = qtdPadraoIBC(t);
@@ -754,6 +754,7 @@ async function carregarTintas(){
     id: t.id, nome: t.nome, cor: t.cor_hex, tipo: t.tipo,
     pesoPorUnidade: Number(t.peso_por_unidade), unidadeLabel: t.unidade_label,
     limiteCromia: t.limite_cromia === null ? null : Number(t.limite_cromia),
+    qtdPedidoKg: t.qtd_pedido_kg == null ? null : Number(t.qtd_pedido_kg),
     codigoSap: t.codigo_sap, participaMrp: t.participa_mrp !== false,
     lotes: (t.lotes || []).map(l => ({ id: l.id, codigo: l.codigo, quantidade: Number(l.quantidade), revalidada: l.revalidada }))
   }));
@@ -2343,7 +2344,8 @@ function renderClassificacao(){
       <td class="num">${t.codigoSap || '—'}</td>
       <td><span class="tipo-tag">${t.tipo}</span></td>
       <td class="num">${t.pesoPorUnidade}</td>
-      <td class="num">${t.tipo === 'cromia' ? `<input class="cell-input" type="number" min="0" value="${t.limiteCromia}" data-id="${t.id}">` : '—'}</td>
+      <td class="num">${t.tipo === 'cromia' ? `<input class="cell-input" type="number" min="0" value="${t.limiteCromia}" data-id="${t.id}" data-campo="limite_cromia">` : '—'}</td>
+      <td class="num">${t.tipo === 'ibc' ? `<input class="cell-input" type="number" min="1" value="${qtdPadraoIBC(t)}" data-id="${t.id}" data-campo="qtd_pedido_kg">` : '—'}</td>
     `;
     body.appendChild(tr);
   });
@@ -2352,7 +2354,7 @@ function renderClassificacao(){
       const novoValor = parseInt(inp.value,10) || 0;
       inp.disabled = true;
       try {
-        const { error } = await sb.from('tintas').update({ limite_cromia: novoValor }).eq('id', inp.dataset.id);
+        const { error } = await sb.from('tintas').update({ [inp.dataset.campo || 'limite_cromia']: novoValor }).eq('id', inp.dataset.id);
         if (error) throw error;
         await carregarTintas();
         renderAll();
