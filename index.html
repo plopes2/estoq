@@ -715,6 +715,14 @@ const CUSTO_SUBIDA_KG = 60;
 const PEDIDO_CROMIA_KG = 480;
 const MULTIPLO_PEDIDO_KG = 20; // pedidos sempre em múltiplos de 20kg (1 balde)
 const PEDIDO_MINIMO_KG = 120; // pedido mínimo
+// IBC: o pedido é feito em IBC inteiro (Branco 01 HG = 1540kg, demais = 1000kg); o MRP mostra a necessidade real, mas o botão cria o IBC padrão.
+// (peso_por_unidade no banco é 20kg porque o estoque é contado em baldes, por isso o padrão fica aqui)
+function qtdPadraoIBC(t){ return /^BRANCO 01\b/i.test(t.nome) ? 1540 : 1000; }
+function qtdCriarPedido(t, necessidade){
+  if (t.tipo !== 'ibc') return arredondaPedido(necessidade);
+  const ibc = qtdPadraoIBC(t);
+  return Math.max(1, Math.ceil((necessidade - 1e-9) / ibc)) * ibc; // 1 IBC; se a necessidade passar de 1 IBC, múltiplos
+}
 function arredondaPedido(kgVal){ return Math.max(PEDIDO_MINIMO_KG, Math.ceil((kgVal - 1e-9) / MULTIPLO_PEDIDO_KG) * MULTIPLO_PEDIDO_KG); }
 
 // ---------- CONEXÃO SUPABASE ----------
@@ -2424,7 +2432,8 @@ function renderMrp(){
     const necessidade = Math.max(0, info.demandaTotal - estoque - pedido);
     const decisao = calcularAcaoDemanda(t);
     const sugestao = arredondaPedido(necessidade);
-    return { t, info, estoque, pedido, necessidade, sugestao, decisao };
+    const qtdCriar = qtdCriarPedido(t, necessidade);
+    return { t, info, estoque, pedido, necessidade, sugestao, qtdCriar, decisao };
   }).sort((a,b)=>{
     const p = ORDEM_TIPO[a.decisao.tipo] - ORDEM_TIPO[b.decisao.tipo];
     if (p !== 0) return p;
@@ -2433,7 +2442,7 @@ function renderMrp(){
     return da.localeCompare(db);
   });
 
-  demandaOrdenada.forEach(({t, info, estoque, pedido, necessidade, sugestao, decisao})=>{
+  demandaOrdenada.forEach(({t, info, estoque, pedido, necessidade, sugestao, qtdCriar, decisao})=>{
     const { consumoReal, subidas, demandaTotal } = info;
 
     let faltaHtml = '<span style="color:var(--ink-soft);">Estoque cobre a fila atual</span>';
@@ -2450,10 +2459,10 @@ function renderMrp(){
       acaoHtml = `<span class="acao-cell" style="color:var(--ink-soft);">Nenhuma ainda — fora da janela de ${HORIZONTE_DIAS} dias</span>`;
     } else if (decisao.tipo === 'urgente'){
       acaoHtml = `<span class="acao-cell alerta">⚠ URGENTE — lead time padrão não cobre! Pedir ${kg(sugestao)}kg${pedido > 0 ? ' a mais (já há '+abertosTxt+')' : ''}, entrega desejada ${fmtData(decisao.entregaAlvo)}</span>
-        <button class="btn-secondary" style="margin-left:8px;" onclick="criarPedidoRapido('${t.id}', ${sugestao}, '${decisao.entregaAlvo}')">Criar pedido (${kg(sugestao)}kg)</button>`;
+        <button class="btn-secondary" style="margin-left:8px;" onclick="criarPedidoRapido('${t.id}', ${qtdCriar}, '${decisao.entregaAlvo}')">Criar pedido (${kg(qtdCriar)}kg)</button>`;
     } else if (decisao.tipo === 'normal'){
       acaoHtml = `<span class="acao-cell pedir">Pedir ${kg(sugestao)}kg${pedido > 0 ? ' a mais (já há '+abertosTxt+')' : ''} agora — entrega desejada ${fmtData(decisao.entregaAlvo)}</span>
-        <button class="btn-secondary" style="margin-left:8px;" onclick="criarPedidoRapido('${t.id}', ${sugestao}, '${decisao.entregaAlvo}')">Criar pedido</button>`;
+        <button class="btn-secondary" style="margin-left:8px;" onclick="criarPedidoRapido('${t.id}', ${qtdCriar}, '${decisao.entregaAlvo}')">Criar pedido${t.tipo === 'ibc' ? ' ('+kg(qtdCriar)+'kg)' : ''}</button>`;
     }
     const tr = document.createElement('tr');
     const aberto = mrpAbertos.has(t.id);
